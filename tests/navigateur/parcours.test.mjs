@@ -2170,14 +2170,33 @@ test('fiche : partager la recette en image(s) ou en texte', async () => {
   assert.ok(envoi.files.every(f => f.taille > 10000));
   await feuille.waitFor({ state: 'detached' });
 
+  // En PDF : un seul fichier, format retenu pour la fois suivante.
+  await page.click('#partager');
+  await pret();
+  await page.click('[data-format=pdf]');
+  await page.click('text=Partager le PDF');
+  await page.waitForFunction(() => window.partages.length === 2);
+  const pdf = (await page.evaluate(() => window.partages))[1];
+  assert.deepEqual(pdf.files.map(f => [f.nom, f.type]), [['tarte-tatin.pdf', 'application/pdf']]);
+  await feuille.waitFor({ state: 'detached' });
+  await page.click('#partager');
+  await pret();
+  assert.equal(await page.getAttribute('[data-format=pdf]', 'aria-pressed'), 'true');
+  const [enregistre] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=enregistrer]')]);
+  assert.equal(enregistre.suggestedFilename(), 'tarte-tatin.pdf');
+  assert.match(readFileSync(await enregistre.path()).toString('latin1'), /^%PDF-1\.4[^]*\/Count \d+ [^]*%%EOF\n$/);
+  await page.click('[data-format=image]');
+  await page.locator('text=Partager les').waitFor();
+  await page.goBack();
+
   // En texte, sans les notes : quantités de la fiche, jamais le carnet.
   await page.click('#partager');
   await pret();
   await page.uncheck('#partage-notes');
   await pret();
   await page.click('text=En texte');
-  await page.waitForFunction(() => window.partages.length === 2);
-  const { text } = (await page.evaluate(() => window.partages))[1];
+  await page.waitForFunction(() => window.partages.length === 3);
+  const { text } = (await page.evaluate(() => window.partages))[2];
   assert.match(text, /^Tarte tatin\n/);
   assert.match(text, /pour 7 personnes/);
   assert.match(text, /- 7 pommes Golden/);
@@ -2188,7 +2207,7 @@ test('fiche : partager la recette en image(s) ou en texte', async () => {
   await page.evaluate(() => { window.sansFichiers = true; });
   await page.click('#partager');
   await pret();
-  assert.equal(await page.locator('[data-a=image]').isVisible(), false);
+  assert.equal(await page.locator('[data-a=partager]').isVisible(), false);
   const [fichier] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=enregistrer]')]);
   assert.match(fichier.suggestedFilename(), /^tarte-tatin-1\.jpg$/);
   await page.goBack();

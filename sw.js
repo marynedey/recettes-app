@@ -3,7 +3,7 @@
 const VERSION = 'mr-app-1.24.0'; // = version de l'app (js/views/reglages.js)
 const FICHIERS = [
   './', 'index.html', 'js/theme.js', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/courses.js', 'js/format.js', 'js/frigo.js', 'js/github.js', 'js/minuteurs.js', 'js/encours.js', 'js/partage.js', 'js/partage-image.js', 'js/voix.js', 'js/push.js', 'js/store.js', 'js/ui.js',
+  'js/app.js', 'js/courses.js', 'js/format.js', 'js/frigo.js', 'js/github.js', 'js/minuteurs.js', 'js/encours.js', 'js/partage.js', 'js/partage-image.js', 'js/pdf.js', 'js/voix.js', 'js/push.js', 'js/store.js', 'js/ui.js',
   'js/views/listes.js', 'js/views/courses.js', 'js/views/fiche.js', 'js/views/cuisine.js', 'js/views/editer.js', 'js/views/reglages.js', 'js/views/frigo.js', 'js/views/partage.js',
   'fonts/fraunces.woff2', 'fonts/inter.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-minuteur.png', 'icons/maskable-192.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',

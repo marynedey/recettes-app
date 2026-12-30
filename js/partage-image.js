@@ -1,16 +1,24 @@
-// La recette en image(s), dessinée(s) sur un canvas : photo, temps, ingrédients, étapes, notes.
-// Hauteur limitée à 1600 px : au-delà, les messageries (WhatsApp…) réduisent l'image et le texte
-// devient illisible. Une recette longue donne donc plusieurs images, équilibrées en hauteur.
+// La recette mise en pages sur un canvas (photo, temps, ingrédients, étapes, notes) : images ou PDF.
 
 import { quantitesPartagees, ligneIngredient, temps } from './partage.js';
+import { pdfImages } from './pdf.js';
 import { icon, couleursVisuel, texteEtape, texteNotes } from './ui.js';
 
-const L = 1080, H_MAX = 1600, H_MIN = 1080, MARGE = 72, UTILE = L - 2 * MARGE;
+const FORMATS = {
+  // Hauteur limitée à 1600 px : au-delà, les messageries (WhatsApp…) réduisent l'image et le texte
+  // devient illisible. Une recette longue donne plusieurs images, équilibrées en hauteur (`hMin` au moins).
+  image: { l: 1080, hMax: 1600, hMin: 1080, echelle: 1, fond: '#F6F0E6' },
+  // Pages A4 : texte plus petit par rapport à la page (≈ 14 points), fond blanc (encre d'imprimante), 250 points par pouce.
+  pdf: { l: 1400, hMax: 1980, hMin: 1980, echelle: 1.5, fond: '#FFFFFF' },
+};
+const MARGE = 72;
+// Format en cours : posé au début de chaque rendu, dont la mise en pages et le dessin se font d'un seul tenant.
+let F, L, UTILE;
 const HAUT_SUITE = 140; // début du contenu sur les images suivantes, sous le rappel du titre
 const PIED = 84;
 
 // Toujours les couleurs claires de l'app (css/app.css), même en mode sombre : l'image part chez quelqu'un d'autre.
-const C = { fond: '#F6F0E6', carte: '#FFFBF4', encre: '#2B2118', gris: '#736455', bordure: '#E7DCCB', accent: '#C9480A', texteAccent: '#B03F09', doux: '#FBE3CC' };
+const C = { carte: '#FFFBF4', encre: '#2B2118', gris: '#736455', bordure: '#E7DCCB', accent: '#C9480A', texteAccent: '#B03F09', doux: '#FBE3CC' };
 const SANS = "Inter, system-ui, sans-serif", SERIF = "Fraunces, Georgia, serif";
 
 const styles = taille => ({
@@ -249,8 +257,8 @@ function blocPhoto(r, photo, assiette, h) {
         if (assiette) ctx.drawImage(assiette, L / 2 - 52, (h - 40) / 2 - 52, 104, 104);
       }
       ctx.beginPath();
-      ctx.roundRect(0, h - 40, L, H_MAX, [56, 56, 0, 0]);
-      ctx.fillStyle = C.fond;
+      ctx.roundRect(0, h - 40, L, F.hMax, [56, 56, 0, 0]);
+      ctx.fillStyle = F.fond;
       ctx.fill();
     },
   };
@@ -286,10 +294,11 @@ const chargerImage = url => new Promise(ok => {
 });
 
 /**
- * Images JPEG de la recette : [File], une seule si tout tient.
+ * La recette en fichiers à partager : { fichiers: [File], pages: [Blob] } (`pages` : images de l'aperçu).
+ * `format` : « image » (une ou plusieurs images JPEG) ou « pdf » (un seul fichier).
  * `choix` : quantités de la fiche ({ portions } ou { moule }), `sansNotes` ; `photoUrl` : photo principale (facultative).
  */
-export async function imagesRecette(r, choix, photoUrl) {
+export async function fichiersRecette(r, choix, photoUrl, format = 'image') {
   mesure = document.createElement('canvas').getContext('2d');
   const svg = icon('plate').replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="104" height="104" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"');
   const [photo, assiette] = await Promise.all([
@@ -298,6 +307,10 @@ export async function imagesRecette(r, choix, photoUrl) {
     ...[`400 34px ${SANS}`, `600 34px ${SANS}`, `600 64px ${SERIF}`].map(f => document.fonts.load(f)),
   ]);
 
+  F = FORMATS[format];
+  L = F.l;
+  UTILE = L - 2 * MARGE;
+  const { hMax, hMin, echelle, fond } = F;
   const q = quantitesPartagees(r, choix);
   const t = temps(r);
   const categorie = r.meta.categorie ? texteBlocs([{ texte: r.meta.categorie.toUpperCase(), style: 'duree' }], { taille: 26, inter: 36, avant: 40 }) : [];
@@ -306,32 +319,34 @@ export async function imagesRecette(r, choix, photoUrl) {
   const colonnes = nb > 5 ? 2 : 1;
   const ingredients = blocsIngredients(r, q, colonnes === 2 ? UTILE / 2 - 20 : UTILE);
   const suite = blocsSuite(r, choix.sansNotes);
-  const pagesPour = (hPhoto, hMax) => mettreEnPages([
+  const pagesPour = (hPhoto, h) => mettreEnPages([
     blocPhoto(r, photo, assiette, hPhoto), ...categorie, titre, ...(t.length ? [blocTemps(t)] : []),
     ...(nb ? [titreBloc('Ingrédients', 48, { avant: 40, suite: q.pour }), { h: 0, avant: 16, dessiner() {} }] : []),
-  ], ingredients, colonnes, suite, hMax);
+  ], ingredients, colonnes, suite, h);
 
   // Photo moins haute si cela garde tous les ingrédients sur la première image, ou évite une image de plus.
   const score = p => p.ingredientsSur * 100 + p.length;
-  const hauteurs = photo ? [620, 520, 420, 320] : [320, 260];
-  const meilleur = Math.min(...hauteurs.map(h => score(pagesPour(h, H_MAX))));
-  const hPhoto = hauteurs.find(h => score(pagesPour(h, H_MAX)) === meilleur);
-  const nombre = pagesPour(hPhoto, H_MAX).length;
+  const hauteurs = (photo ? [620, 520, 420, 320] : [320, 260]).map(h => Math.round(h * L / 1080));
+  const meilleur = Math.min(...hauteurs.map(h => score(pagesPour(h, hMax))));
+  const hPhoto = hauteurs.find(h => score(pagesPour(h, hMax)) === meilleur);
+  const nombre = pagesPour(hPhoto, hMax).length;
   // Plusieurs images : toutes de la même hauteur, la plus petite possible, plutôt qu'une dernière presque vide.
-  let h = H_MAX;
-  if (nombre > 1) while (h > H_MIN && score(pagesPour(hPhoto, h - 20)) === meilleur) h -= 20;
+  let h = hMax;
+  if (nombre > 1) while (h > hMin && score(pagesPour(hPhoto, h - 20)) === meilleur) h -= 20;
   const pages = pagesPour(hPhoto, h);
 
   const nom = r.slug || 'recette';
-  return Promise.all(pages.map(async (page, i) => {
+  const images = await Promise.all(pages.map(async (page, i) => {
     const c = document.createElement('canvas');
-    c.width = L;
+    c.width = L * echelle;
     // Un contenu impossible à couper (rare) peut dépasser : l'image grandit plutôt que de le rogner.
-    c.height = Math.ceil(nombre > 1 ? Math.max(h, page.bas + PIED) : page.bas + 64);
+    const haut = Math.ceil(nombre > 1 || format === 'pdf' ? Math.max(h, page.bas + PIED) : page.bas + 64);
+    c.height = haut * echelle;
     const ctx = c.getContext('2d');
+    ctx.scale(echelle, echelle);
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = C.fond;
-    ctx.fillRect(0, 0, L, c.height);
+    ctx.fillStyle = fond;
+    ctx.fillRect(0, 0, L, haut);
     if (i) {
       const rappel = enLignes([{ texte: r.meta.titre, style: 'normal' }], UTILE, { normal: { font: `600 32px ${SERIF}`, couleur: C.gris } });
       dessinerLignes(ctx, rappel.slice(0, 1), MARGE, 44, 44);
@@ -341,9 +356,16 @@ export async function imagesRecette(r, choix, photoUrl) {
     for (const { b, x, y } of page.poses) b.dessiner(ctx, x, y);
     if (nombre > 1) {
       ctx.font = `500 26px ${SANS}`; ctx.fillStyle = C.gris; ctx.textAlign = 'center';
-      ctx.fillText(`${i + 1} / ${nombre}`, L / 2, c.height - 42);
+      ctx.fillText(`${i + 1} / ${nombre}`, L / 2, haut - 42);
     }
     const blob = await new Promise((ok, non) => c.toBlob(b => (b ? ok(b) : non(new Error('image impossible à créer'))), 'image/jpeg', 0.92));
-    return new File([blob], `${nom}${nombre > 1 ? `-${i + 1}` : ''}.jpg`, { type: 'image/jpeg' });
+    return { blob, l: c.width, h: c.height };
   }));
+  const blobs = images.map(i => i.blob);
+  if (format === 'pdf') {
+    const octets = await Promise.all(blobs.map(async b => new Uint8Array(await b.arrayBuffer())));
+    const pdf = pdfImages(images.map(({ l, h }, i) => ({ octets: octets[i], l, h })), r.meta.titre);
+    return { fichiers: [new File([pdf], `${nom}.pdf`, { type: 'application/pdf' })], pages: blobs };
+  }
+  return { fichiers: blobs.map((b, i) => new File([b], `${nom}${nombre > 1 ? `-${i + 1}` : ''}.jpg`, { type: 'image/jpeg' })), pages: blobs };
 }

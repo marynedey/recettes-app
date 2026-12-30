@@ -1,21 +1,27 @@
-// Feuille « Partager la recette » : aperçu de l'image (ou des images), envoi par le menu de partage du téléphone.
+// Feuille « Partager la recette » : en image(s) ou en PDF, aperçu, envoi par le menu de partage du téléphone.
 
 import * as store from '../store.js';
 import { texteRecette } from '../partage.js';
-import { imagesRecette } from '../partage-image.js';
+import { fichiersRecette } from '../partage-image.js';
 import { esc, icon, toast } from '../ui.js';
+
+const FORMAT = 'mr.partage.format'; // dernier format choisi, repris la fois suivante
 
 /** `choix` : quantités affichées sur la fiche ({ portions } ou { moule }). */
 export function partagerRecette(r, choix) {
+  let format = localStorage.getItem(FORMAT) === 'pdf' ? 'pdf' : 'image';
   const el = document.createElement('div');
   el.className = 'feuille-fond';
   el.innerHTML = `<div class="feuille feuille-partage" role="dialog" aria-label="Partager la recette">
       <div class="poignee"></div>
       <div class="feuille-tete"><h2>Partager la recette</h2><button class="btn-rond" data-a="fermer" aria-label="Fermer">${icon('x')}</button></div>
+      <div class="segments deux" role="group" aria-label="Format">
+        <button data-format="image" aria-pressed="${format === 'image'}">Image</button>
+        <button data-format="pdf" aria-pressed="${format === 'pdf'}">PDF</button></div>
       <div class="partage-apercu" aria-live="polite"></div>
       ${r.notes ? '<label class="partage-notes"><input type="checkbox" id="partage-notes" checked>Avec les notes</label>' : ''}
       <div class="partage-boutons">
-        <button class="bouton" data-a="image" disabled>${icon('share')}<span>Partager l'image</span></button>
+        <button class="bouton" data-a="partager" disabled>${icon('share')}<span>Partager</span></button>
         <div class="partage-autres">
           <button class="bouton secondaire petit" data-a="texte">En texte</button>
           <button class="bouton secondaire petit" data-a="enregistrer" disabled>Enregistrer</button>
@@ -28,7 +34,7 @@ export function partagerRecette(r, choix) {
   const apercu = el.querySelector('.partage-apercu');
   let fichiers = [];
   let urls = [];
-  let tour = 0; // case « Avec les notes » touchée pendant la préparation : seul le dernier rendu compte
+  let tour = 0; // format ou case « Avec les notes » touchés pendant la préparation : seul le dernier rendu compte
   const options = () => ({ ...choix, sansNotes: el.querySelector('#partage-notes')?.checked === false });
 
   // Une entrée d'historique : le retour Android ferme la feuille.
@@ -41,37 +47,46 @@ export function partagerRecette(r, choix) {
   };
   window.addEventListener('popstate', fermer);
 
-  // Images prêtes avant qu'on touche « Partager » : le téléphone n'ouvre son menu que juste après un toucher.
+  // Fichiers prêts avant qu'on touche « Partager » : le téléphone n'ouvre son menu que juste après un toucher.
   const preparer = async () => {
     const moi = ++tour;
-    bouton('image').disabled = bouton('enregistrer').disabled = true;
+    bouton('partager').disabled = bouton('enregistrer').disabled = true;
     apercu.classList.remove('plusieurs');
-    apercu.innerHTML = '<p class="aide"><span class="spinner"></span>Préparation de l\'image…</p>';
+    apercu.innerHTML = '<p class="aide"><span class="spinner"></span>Préparation…</p>';
     let nouveaux;
     try {
       const photo = await store.photoUrl(r).catch(() => null);
-      nouveaux = await imagesRecette(r, options(), photo);
+      nouveaux = await fichiersRecette(r, options(), photo, format);
     } catch (err) {
       if (moi !== tour) return;
       console.error(err);
-      apercu.innerHTML = '<p class="aide">L\'image n\'a pas pu être créée. La recette peut quand même être envoyée en texte.</p>';
+      apercu.innerHTML = '<p class="aide">Le fichier n\'a pas pu être créé. La recette peut quand même être envoyée en texte.</p>';
       return;
     }
     if (!el.isConnected || moi !== tour) return;
     urls.forEach(u => URL.revokeObjectURL(u));
-    fichiers = nouveaux;
-    urls = fichiers.map(f => URL.createObjectURL(f));
-    const n = fichiers.length;
-    apercu.innerHTML = urls.map((u, i) => `<img src="${u}" alt="${esc(r.meta.titre)}, image ${i + 1} sur ${n}">`).join('');
+    fichiers = nouveaux.fichiers;
+    urls = nouveaux.pages.map(f => URL.createObjectURL(f));
+    const n = urls.length;
+    apercu.innerHTML = urls.map((u, i) => `<img src="${u}" alt="${esc(r.meta.titre)}, page ${i + 1} sur ${n}">`).join('');
     apercu.classList.toggle('plusieurs', n > 1);
-    bouton('image').querySelector('span').textContent = n > 1 ? `Partager les ${n} images` : 'Partager l\'image';
+    bouton('partager').querySelector('span').textContent = format === 'pdf' ? 'Partager le PDF' : n > 1 ? `Partager les ${n} images` : 'Partager l\'image';
     // Ordinateur ou navigateur sans partage de fichiers : seulement « Enregistrer ».
-    if (navigator.canShare?.({ files: fichiers })) bouton('image').disabled = false;
-    else { bouton('image').hidden = true; bouton('enregistrer').classList.remove('secondaire'); }
+    const possible = !!navigator.canShare?.({ files: fichiers });
+    bouton('partager').disabled = !possible;
+    bouton('partager').hidden = !possible;
+    bouton('enregistrer').classList.toggle('secondaire', possible);
     bouton('enregistrer').disabled = false;
   };
   preparer();
   el.querySelector('#partage-notes')?.addEventListener('change', preparer);
+  el.querySelectorAll('[data-format]').forEach(b => b.addEventListener('click', () => {
+    if (format === b.dataset.format) return;
+    format = b.dataset.format;
+    localStorage.setItem(FORMAT, format);
+    el.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    preparer();
+  }));
 
   /** Menu de partage du téléphone ; vrai si la recette est partie. */
   async function envoyer(donnees) {
@@ -85,7 +100,7 @@ export function partagerRecette(r, choix) {
     if (e.target === el) { history.back(); return; }
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'fermer') history.back();
-    if (a === 'image' && await envoyer({ files: fichiers, title: r.meta.titre }) && el.isConnected) history.back();
+    if (a === 'partager' && await envoyer({ files: fichiers, title: r.meta.titre }) && el.isConnected) history.back();
     if (a === 'texte') {
       const text = texteRecette(r, options());
       if (navigator.share) { if (await envoyer({ text, title: r.meta.titre }) && el.isConnected) history.back(); return; }
@@ -93,13 +108,14 @@ export function partagerRecette(r, choix) {
       catch { toast('La copie n\'a pas fonctionné.'); }
     }
     if (a === 'enregistrer') {
-      fichiers.forEach((f, i) => {
+      fichiers.forEach(f => {
         const lien = document.createElement('a');
-        lien.href = urls[i];
+        lien.href = URL.createObjectURL(f);
         lien.download = f.name;
         lien.click();
+        setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
       });
-      toast(fichiers.length > 1 ? 'Images enregistrées dans les téléchargements.' : 'Image enregistrée dans les téléchargements.');
+      toast(format === 'pdf' ? 'PDF enregistré dans les téléchargements.' : fichiers.length > 1 ? 'Images enregistrées dans les téléchargements.' : 'Image enregistrée dans les téléchargements.');
     }
   });
 }

@@ -707,7 +707,7 @@ body:has(.retour-tete) .point-encours { left: auto; right: max(20px, calc(50% - 
 
 /* Partager la recette : aperçu des images, qu'on fait défiler quand il y en a plusieurs. */
 .feuille-partage { overflow-y: auto; }
-.partage-apercu { display: flex; gap: 12px; height: 48dvh; min-height: 200px; flex: none; margin: 14px -20px 16px; padding: 0 20px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 20px; justify-content: center; }
+.partage-apercu { display: flex; gap: 12px; height: 42dvh; min-height: 200px; flex: none; margin: 14px -20px 16px; padding: 0 20px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 20px; justify-content: center; }
 .partage-apercu.plusieurs { justify-content: flex-start; }
 .partage-apercu img { height: 100%; max-width: none; border-radius: 12px; border: 1px solid var(--bordure); scroll-snap-align: start; }
 .partage-apercu .aide { align-self: center; display: flex; align-items: center; gap: 10px; }
