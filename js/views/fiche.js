@@ -3,6 +3,7 @@
 import * as store from '../store.js';
 import { formatQty, nomIngredient, formatDuree, flatSteps, nonRecalcule, listePhotos, lireMoule, texteMoule, facteurMoule, AVIS } from '../format.js';
 import { ajouterAuxCourses } from './courses.js';
+import { partagerRecette } from './partage.js';
 import { esc, icon, visuel, chargerPhotos, ouvrirVisionneuse, tempsTotal, texteEtape, texteNotes, retour, toast, ongletsGlissants } from '../ui.js';
 
 const lireEtat = slug => JSON.parse(sessionStorage.getItem('mr.fiche.' + slug) || 'null');
@@ -43,6 +44,7 @@ export function fiche(root, { params, query }) {
       <div class="actions">
         <button class="btn-rond plein" id="retour" aria-label="Retour">${icon('back')}</button>
         <div>
+          <button class="btn-rond plein" id="partager" aria-label="Partager">${icon('share')}</button>
           <a class="btn-rond plein" href="#/modifier/${encodeURIComponent(r.slug)}" aria-label="Modifier">${icon('edit')}</a>
           <button class="btn-rond plein ${store.estFavori(r.slug) ? 'actif' : ''}" id="fav" aria-label="Favori" aria-pressed="${store.estFavori(r.slug)}">${icon('heart')}</button>
         </div>
@@ -112,6 +114,7 @@ export function fiche(root, { params, query }) {
   root.querySelector('#aux-courses')?.addEventListener('click', () => (enMoule() && base
     ? ajouterAuxCourses(r, Math.round(base * facteur() * 100) / 100, texteMoule(etat.monMoule))
     : ajouterAuxCourses(r, etat.portions)));
+  root.querySelector('#partager').onclick = () => partagerRecette(r, enMoule() ? { moule: etat.monMoule } : { portions: etat.portions });
   const btnCuisine = root.querySelector('#cuisiner');
   btnCuisine?.addEventListener('click', () => sessionStorage.removeItem('mr.apresCuisine'));
   const majLien = () => {
