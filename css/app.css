@@ -700,3 +700,19 @@ body:has(.retour-tete) .point-encours { left: auto; right: max(20px, calc(50% - 
 .q-texte { margin: 18px 2px 14px; font-size: 16px; }
 .q-boutons { display: flex; flex-direction: column; gap: 10px; }
 .q-plus-tard { display: block; margin: 14px auto 0; min-height: 44px; padding: 8px 16px; background: none; border: 0; font: inherit; font-size: 15px; color: var(--accent-texte); }
+/* Fiche sur un écran étroit : trois boutons à droite de la photo, le point se met à côté de « Retour ». */
+@media (max-width: 400px) {
+  body:has(.fiche-hero) .point-encours { left: 72px; transform: none; }
+}
+
+/* Partager la recette : aperçu des images, qu'on fait défiler quand il y en a plusieurs. */
+.feuille-partage { overflow-y: auto; }
+.partage-apercu { display: flex; gap: 12px; height: 42dvh; min-height: 200px; flex: none; margin: 14px -20px 16px; padding: 0 20px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 20px; justify-content: center; }
+.partage-apercu.plusieurs { justify-content: flex-start; }
+.partage-apercu img { height: 100%; max-width: none; border-radius: 12px; border: 1px solid var(--bordure); scroll-snap-align: start; }
+.partage-apercu .aide { align-self: center; display: flex; align-items: center; gap: 10px; }
+.partage-boutons { display: flex; flex-direction: column; gap: 10px; }
+.partage-autres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.partage-boutons .bouton[hidden] { display: none; }
+.partage-notes { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: -6px 0 8px; font-weight: 500; }
+.partage-notes input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }

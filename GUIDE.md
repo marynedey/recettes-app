@@ -38,6 +38,7 @@ Le jeton ne donne accès qu'aux recettes et reste uniquement sur le téléphone.
   - *Depuis Chrome ou Marmiton* : **Partager → Mes Recettes** ouvre directement l'import.
   - *Saisie manuelle* : un ingrédient par ligne (quantité en premier : « 200 g farine »), une étape par ligne. Une ligne `### Pour la pâte` crée une sous-partie.
 - **Mode cuisine** : une étape par écran, en gros. Les durées (« 12 min ») proposent un minuteur ; on peut balayer à gauche/droite pour changer d'étape. Autoriser les notifications pour être prévenue quand le minuteur sonne app en arrière-plan.
+- **Partager une recette** : bouton de partage sur la photo de la recette. Choisir **Image** (WhatsApp…) ou **PDF** (mail, impression en A4) ; « En texte » l'envoie en simple message. Elle part avec les quantités affichées à l'écran. La personne n'a besoin ni de l'app ni d'un compte. Décocher « Avec les notes » pour les garder pour soi ; « Mon carnet » n'est jamais partagé.
 - **Hors ligne** : les recettes et photos déjà ouvertes restent consultables. Les modifications nécessitent une connexion.
 - **PDF, captures, vidéos** : les donner à Claude dans une conversation pour qu'il les convertisse au format recette, puis les ajouter dans `mes-recettes/recettes/`.
 

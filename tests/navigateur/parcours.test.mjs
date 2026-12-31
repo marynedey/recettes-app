@@ -2140,6 +2140,97 @@ test('recette pas terminée : un point sur chaque écran, « Reprendre » ou « 
   await ctx.close();
 });
 
+test('fiche : partager la recette en image(s) ou en texte', async () => {
+  depotInitial();
+  const recette = fichiers.get('recettes/tarte-tatin.md').toString('utf8')
+    .replace('portions: 6', 'portions: 6\nphotos: [photos/tarte-tatin.png]') + '\n## Carnet\n\n- 2026-10-12 · Raté : Secret de famille.\n';
+  fichiers.set('recettes/tarte-tatin.md', Buffer.from(recette));
+  fichiers.set('photos/tarte-tatin.png', IMAGE);
+  // Faux menu de partage d'Android : on garde ce que l'app lui donne.
+  await nouvellePage({ avant: c => c.addInitScript(() => {
+    window.partages = [];
+    navigator.canShare = d => !window.sansFichiers && !!d.files?.length;
+    navigator.share = async d => { window.partages.push({ ...d, files: d.files?.map(f => ({ nom: f.name, type: f.type, taille: f.size })) }); };
+  }) });
+  await page.goto(BASE + '#/recette/tarte-tatin');
+  await page.locator('#plus').click(); // 7 personnes
+  const feuille = page.locator('[role=dialog][aria-label="Partager la recette"]');
+  const pret = () => page.locator('.partage-apercu img').first().waitFor();
+
+  await page.click('#partager');
+  await pret();
+  const images = await page.$$eval('.partage-apercu img', l => Promise.all(l.map(async i => { await i.decode(); return [i.naturalWidth, i.naturalHeight]; })));
+  assert.ok(images.length > 1, 'recette longue : plusieurs images');
+  for (const [l, h] of images) assert.ok(l === 1080 && h >= 1080 && h <= 1600, `image lisible dans une messagerie : ${l} × ${h}`);
+  assert.equal(new Set(images.map(i => i[1])).size, 1, 'toutes de la même hauteur');
+  await page.click(`text=Partager les ${images.length} images`);
+  await page.waitForFunction(() => window.partages.length === 1);
+  const [envoi] = await page.evaluate(() => window.partages);
+  assert.deepEqual(envoi.files.map(f => [f.nom, f.type]), images.map((_, i) => [`tarte-tatin-${i + 1}.jpg`, 'image/jpeg']));
+  assert.ok(envoi.files.every(f => f.taille > 10000));
+  await feuille.waitFor({ state: 'detached' });
+
+  // En PDF : un seul fichier, format retenu pour la fois suivante.
+  await page.click('#partager');
+  await pret();
+  await page.click('[data-format=pdf]');
+  await page.click('text=Partager le PDF');
+  await page.waitForFunction(() => window.partages.length === 2);
+  const pdf = (await page.evaluate(() => window.partages))[1];
+  assert.deepEqual(pdf.files.map(f => [f.nom, f.type]), [['tarte-tatin.pdf', 'application/pdf']]);
+  await feuille.waitFor({ state: 'detached' });
+  await page.click('#partager');
+  await pret();
+  assert.equal(await page.getAttribute('[data-format=pdf]', 'aria-pressed'), 'true');
+  const [enregistre] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=enregistrer]')]);
+  assert.equal(enregistre.suggestedFilename(), 'tarte-tatin.pdf');
+  assert.match(readFileSync(await enregistre.path()).toString('latin1'), /^%PDF-1\.4[^]*\/Count \d+ [^]*%%EOF\n$/);
+  await page.click('[data-format=image]');
+  await page.locator('text=Partager les').waitFor();
+  await page.goBack();
+
+  // En texte, sans les notes : quantités de la fiche, jamais le carnet.
+  await page.click('#partager');
+  await pret();
+  await page.uncheck('#partage-notes');
+  await pret();
+  await page.click('text=En texte');
+  await page.waitForFunction(() => window.partages.length === 3);
+  const { text } = (await page.evaluate(() => window.partages))[2];
+  assert.match(text, /^Tarte tatin\n/);
+  assert.match(text, /pour 7 personnes/);
+  assert.match(text, /- 7 pommes Golden/);
+  assert.doesNotMatch(text, /NOTES|Meilleure tiède|Secret|\*\*/);
+  await feuille.waitFor({ state: 'detached' });
+
+  // Navigateur sans partage de fichiers : « Enregistrer » ; le retour Android ferme la feuille.
+  await page.evaluate(() => { window.sansFichiers = true; });
+  await page.click('#partager');
+  await pret();
+  assert.equal(await page.locator('[data-a=partager]').isVisible(), false);
+  const [fichier] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=enregistrer]')]);
+  assert.match(fichier.suggestedFilename(), /^tarte-tatin-1\.jpg$/);
+  await page.goBack();
+  assert.equal(await feuille.count(), 0);
+  assert.match(page.url(), /#\/recette\/tarte-tatin$/);
+
+  // Texte agrandi : la feuille ne déborde pas ; écran étroit : les boutons de la photo ne se chevauchent pas.
+  await page.evaluate(() => { window.sansFichiers = false; });
+  await page.click('#partager');
+  await pret();
+  await page.evaluate(() => { document.querySelector('.partage-apercu').innerHTML = ''; }); // défile : hors champ par construction
+  await sansDebordement('partager');
+  await page.goBack();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.evaluate(() => localStorage.setItem('mr.encours', JSON.stringify({ 'tarte-tatin': { slug: 'tarte-tatin', etape: 2, debut: Date.now(), maj: Date.now() } })));
+  await page.reload();
+  await page.locator('#point-encours').waitFor();
+  const boites = await page.$$eval('.fiche-hero .actions .btn-rond, #point-encours', l => l.map(e => e.getBoundingClientRect()).map(b => [b.left, b.right]).sort((a, b) => a[0] - b[0]));
+  boites.slice(1).forEach((b, i) => assert.ok(b[0] >= boites[i][1], `boutons qui se chevauchent : ${JSON.stringify(boites)}`));
+  assert.deepEqual(erreurs, []);
+  await ctx.close();
+});
+
 test('recettes : la dernière carte remonte au-dessus de « Ajouter » ; une bulle se ferme d\'un petit glissement', async () => {
   depotInitial();
   await nouvellePage();

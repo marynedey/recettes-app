@@ -51,9 +51,11 @@ const PALETTES = [
 ];
 function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 
+export const couleursVisuel = r => PALETTES[hash(r?.slug || r?.meta?.titre || '') % PALETTES.length];
+
 /** Visuel d'une recette : dégradé chaud, remplacé par la photo une fois chargée. */
 export function visuel(r, cls = '') {
-  const [c1, c2] = PALETTES[hash(r?.slug || r?.meta?.titre || '') % PALETTES.length];
+  const [c1, c2] = couleursVisuel(r);
   const attr = r?.meta && listePhotos(r.meta).length ? ` data-photo="${esc(r.slug)}"` : '';
   return `<div class="visuel ${cls}" style="--c1:${c1};--c2:${c2}"${attr}>
     <span class="rond"></span><span class="assiette">${icon('plate')}</span></div>`;
